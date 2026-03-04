@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DompetChina | Expense Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #ef4444; --success: #10b981; --bg: #0f172a; --card: #1e293b; }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg); color: #e2e8f0; -webkit-tap-highlight-color: transparent; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 16px;
+        }
+
+        .input-field {
+            background: #0f172a;
+            border: 1px solid #334155;
+            color: #fff;
+            transition: all 0.2s;
+        }
+        .input-field:focus { outline: none; border-color: #ef4444; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2); }
+
+        .btn-add {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+            transition: transform 0.2s;
+        }
+        .btn-add:active { transform: scale(0.98); }
+
+        .progress-bar { transition: width 0.5s ease, background-color 0.3s; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+        /* Daily Allowance Badge */
+        .allowance-badge {
+            background: linear-gradient(135deg, #8b5cf6 0%, #7c3aed 100%);
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.9; }
+        }
+        .over-limit {
+            animation: shake 0.5s;
+            border: 2px solid #ef4444 !important;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+    </style>
+</head>
+<body class="min-h-screen p-4 pb-20">
+
+    <div class="max-w-md mx-auto">
+        
+        <!-- Header -->
+        <header class="flex justify-between items-center mb-6">
+            <div>
+                <h1 class="text-2xl font-extrabold text-white tracking-tight flex items-center gap-2">
+                    <i class="fas fa-yen-sign text-red-500"></i>Dompet<span class="text-red-500">China</span>
+                </h1>
+                <p class="text-[10px] text-slate-400 uppercase tracking-wider">Auto-Saved Tracker</p>
+            </div>
+            <button onclick="resetData()" class="text-xs text-red-400 hover:text-red-300 underline">Reset</button>
+        </header>
+
+        <!-- Settings (Kurs & Target) -->
+        <div class="glass-panel p-4 mb-6 flex gap-3 items-end">
+            <div class="flex-1">
+                <label class="block text-[10px] text-slate-400 uppercase mb-1">Target (Rp)</label>
+                <input type="number" id="setting-target" value="2500000" class="w-full input-field rounded-lg px-3 py-2 text-sm font-bold text-right">
+            </div>
+            <div class="flex-1">
+                <label class="block text-[10px] text-slate-400 uppercase mb-1">Kurs (1 CNY = Rp)</label>
+                <input type="number" id="setting-kurs" value="2200" class="w-full input-field rounded-lg px-3 py-2 text-sm font-bold text-right">
+            </div>
+            <button onclick="saveSettings()" class="bg-slate-700 hover:bg-slate-600 text-white px-3 py-2 rounded-lg text-xs font-bold h-[38px]">
+                <i class="fas fa-save"></i>
+            </button>
+        </div>
+
+        <!-- Main Stats -->
+        <div class="grid grid-cols-2 gap-3 mb-6">
+            <!-- Sisa Rupiah -->
+            <div class="glass-panel p-4 text-center border-b-4 border-green-500">
+                <div class="text-[10px] text-slate-400 uppercase mb-1">Sisa Budget (Rp)</div>
+                <div class="text-xl font-bold text-green-400 mono" id="display-sisa-rp">Rp 0</div>
+            </div>
+            <!-- Sisa Kuai -->
+            <div class="glass-panel p-4 text-center border-b-4 border-blue-500">
+                <div class="text-[10px] text-slate-400 uppercase mb-1">Boleh Belanja (CNY)</div>
+                <div class="text-xl font-bold text-blue-400 mono" id="display-sisa-cny">¥ 0</div>
+            </div>
+        </div>
+
+        <!-- 🆕 JATAH HARIAN (CNY/KUAI) + PROGRESS PENGELUARAN HARIAN -->
+        <div class="glass-panel p-4 mb-6 allowance-badge relative overflow-hidden">
+            <div class="absolute top-0 right-0 w-16 h-16 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2"></div>
+            <div class="flex justify-between items-start mb-2">
+                <div>
+                    <div class="text-[10px] text-purple-200 uppercase font-bold tracking-wider">💰 Sisa Jatah Hari Ini</div>
+                    <div class="text-2xl font-extrabold text-white mono mt-1" id="daily-remaining">¥ 0</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] text-purple-200 uppercase">📅 Gajian Dalam</div>
+                    <div class="text-lg font-bold text-white mono" id="days-countdown">0 hari</div>
+                </div>
+            </div>
+            
+            <!-- Progress Bar: Pengeluaran Hari Ini vs Jatah Harian -->
+            <div class="mb-2">
+                <div class="flex justify-between text-[10px] text-purple-200 mb-1">
+                    <span>Dipakai: <span id="today-spent-text">¥ 0</span> dari <span id="daily-allowance-text">¥ 0</span></span>
+                    <span id="daily-percent-text">0%</span>
+                </div>
+                <div class="w-full bg-purple-900/40 rounded-full h-3 overflow-hidden">
+                    <div id="daily-progress-bar" class="progress-bar bg-green-400 h-3 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+            
+            <p class="text-[10px] text-purple-200/80">
+                <i class="fas fa-info-circle mr-1"></i>
+                Hitung: (Sisa Kuai ÷ Hari) - Pengeluaran Hari Ini
+            </p>
+            <p id="daily-warning" class="text-xs text-red-300 mt-2 hidden font-bold bg-red-900/40 p-2 rounded border border-red-700/50 text-center">
+                ⚠️ Pengeluaran hari ini melebihi jatah harian!
+            </p>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="glass-panel p-4 mb-6">
+            <div class="flex justify-between text-xs mb-2 font-medium">
+                <span class="text-slate-300">Terpakai dari Target</span>
+                <span class="text-white mono" id="percentage-text">0%</span>
+            </div>
+            <div class="w-full bg-slate-700 rounded-full h-3 overflow-hidden">
+                <div id="progress-fill" class="progress-bar bg-green-500 h-3 rounded-full" style="width: 0%"></div>
+            </div>
+            <div class="flex justify-between mt-3 text-xs">
+                <span class="text-slate-400">Total Terpakai:</span>
+                <span class="text-white font-bold mono"><span id="total-spent-cny">¥ 0</span> (<span id="total-spent-rp">Rp 0</span>)</span>
+            </div>
+            <p id="warning-text" class="text-xs text-red-400 mt-3 hidden font-bold bg-red-900/20 p-2 rounded border border-red-900/50 text-center">
+                ⚠️ BUDGET HABIS! Jangan belanja lagi!
+            </p>
+        </div>
+
+        <!-- Input Form -->
+        <form id="expense-form" class="glass-panel p-4 mb-6 space-y-3">
+            <div>
+                <label class="block text-[10px] text-slate-400 uppercase mb-1">Keterangan</label>
+                <input type="text" id="item-name" placeholder="Cth: Makan Hotpot, Beli Kereta..." required class="w-full input-field rounded-lg px-3 py-2.5 text-sm">
+            </div>
+            <div class="relative">
+                <label class="block text-[10px] text-slate-400 uppercase mb-1">Harga (Kuai / CNY)</label>
+                <div class="absolute left-3 top-9 text-slate-500 font-bold">¥</div>
+                <input type="number" id="item-price" placeholder="0" required min="1" step="0.1" class="w-full input-field rounded-lg px-3 py-2.5 text-sm pl-8">
+            </div>
+            <button type="submit" class="btn-add w-full text-white font-bold py-3 rounded-lg shadow-lg flex justify-center items-center gap-2">
+                <i class="fas fa-plus-circle"></i> Catat Pengeluaran
+            </button>
+        </form>
+
+        <!-- History List -->
+        <div>
+            <h3 class="text-sm font-bold text-slate-300 mb-3 flex items-center gap-2">
+                <i class="fas fa-history text-red-500"></i> Riwayat Transaksi
+            </h3>
+            <ul id="expense-list" class="space-y-2 max-h-[400px] overflow-y-auto pr-1">
+                <li class="text-center text-slate-500 text-xs py-4 italic">Belum ada pengeluaran.</li>
+            </ul>
+        </div>
+
+    </div>
+
+    <script>
+        // --- State Management (AUTO SAVE) ---
+        let expenses = JSON.parse(localStorage.getItem('china_expenses')) || [];
+        let targetRP = parseFloat(localStorage.getItem('china_target')) || 2500000;
+        let kurs = parseFloat(localStorage.getItem('china_kurs')) || 2200;
+
+        // --- Elements ---
+        const form = document.getElementById('expense-form');
+        const inpName = document.getElementById('item-name');
+        const inpPrice = document.getElementById('item-price');
+        const listEl = document.getElementById('expense-list');
+        const inpTarget = document.getElementById('setting-target');
+        const inpKurs = document.getElementById('setting-kurs');
+
+        // Init Inputs
+        inpTarget.value = targetRP;
+        inpKurs.value = kurs;
+
+        // --- Helper Functions ---
+
+        function formatRP(num) {
+            return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(num);
+        }
+
+        function formatCNY(num) {
+            return "¥ " + num.toFixed(2);
+        }
+
+        // Hitung hari menuju tanggal 25 (gajian)
+        function getDaysUntilPayday() {
+            const today = new Date();
+            const currentDay = today.getDate();
+            const currentMonth = today.getMonth();
+            const currentYear = today.getFullYear();
+            
+            // Target: tanggal 25 bulan ini
+            let payday = new Date(currentYear, currentMonth, 25);
+            
+            // Jika sudah lewat tanggal 25, target ke bulan depan
+            if (currentDay > 25) {
+                payday = new Date(currentYear, currentMonth + 1, 25);
+            }
+            
+            // Hitung selisih hari (dalam milidetik -> hari)
+            const diffTime = payday - today;
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            
+            return Math.max(0, diffDays); // Minimal 0 hari
+        }
+
+        // Hitung total pengeluaran HARI INI dalam CNY
+        function getTodaySpendingCNY() {
+            const today = new Date();
+            const todayDay = today.getDate();
+            
+            return expenses
+                .filter(ex => {
+                    // Parse date dari format "4 Mar" atau "4 Maret"
+                    const parts = ex.date.split(' ');
+                    const exDay = parseInt(parts[0]);
+                    return exDay === todayDay;
+                })
+                .reduce((sum, ex) => sum + ex.priceCNY, 0);
+        }
+
+        function saveSettings() {
+            const newTarget = parseFloat(inpTarget.value);
+            const newKurs = parseFloat(inpKurs.value);
+            
+            if(newTarget && newKurs) {
+                targetRP = newTarget;
+                kurs = newKurs;
+                localStorage.setItem('china_target', targetRP);
+                localStorage.setItem('china_kurs', kurs);
+                alert("Kurs dan Target berhasil diupdate! Perhitungan disesuaikan.");
+                updateUI();
+            } else {
+                alert("Mohon isi angka yang benar");
+            }
+        }
+
+        function addExpense(e) {
+            e.preventDefault();
+            const name = inpName.value;
+            const priceCNY = parseFloat(inpPrice.value);
+
+            if(!name || isNaN(priceCNY)) return;
+
+            const expense = {
+                id: Date.now(),
+                name: name,
+                priceCNY: priceCNY,
+                date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute:'2-digit' })
+            };
+
+            expenses.unshift(expense);
+            
+            // Auto Save to LocalStorage
+            localStorage.setItem('china_expenses', JSON.stringify(expenses));
+            
+            inpName.value = '';
+            inpPrice.value = '';
+            inpName.focus();
+            updateUI();
+        }
+
+        function deleteExpense(id) {
+            if(confirm('Hapus item ini?')) {
+                expenses = expenses.filter(ex => ex.id !== id);
+                localStorage.setItem('china_expenses', JSON.stringify(expenses));
+                updateUI();
+            }
+        }
+
+        function resetData() {
+            if(confirm('Hapus SEMUA riwayat pengeluaran? Target dan Kurs tetap aman.')) {
+                expenses = [];
+                localStorage.setItem('china_expenses', JSON.stringify(expenses));
+                updateUI();
+            }
+        }
+
+        function updateUI() {
+            listEl.innerHTML = '';
+            let totalCNY = 0;
+
+            if(expenses.length === 0) {
+                listEl.innerHTML = '<li class="text-center text-slate-500 text-xs py-4 italic">Belum ada pengeluaran dicatat.</li>';
+            } else {
+                expenses.forEach(ex => {
+                    totalCNY += ex.priceCNY;
+                    const li = document.createElement('li');
+                    li.className = 'glass-panel p-3 flex justify-between items-center active:scale-95 transition-transform';
+                    li.innerHTML = `
+                        <div>
+                            <div class="font-semibold text-white text-sm">${ex.name}</div>
+                            <div class="text-[10px] text-slate-400">${ex.date}</div>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="text-right">
+                                <div class="font-bold text-red-400 text-sm">-¥ ${ex.priceCNY.toFixed(2)}</div>
+                                <div class="text-[10px] text-slate-500">(${formatRP(ex.priceCNY * kurs)})</div>
+                            </div>
+                            <button onclick="deleteExpense(${ex.id})" class="text-slate-600 hover:text-red-400 p-1"><i class="fas fa-trash"></i></button>
+                        </div>
+                    `;
+                    listEl.appendChild(li);
+                });
+            }
+
+            const totalRP = totalCNY * kurs;
+            const sisaRP = targetRP - totalRP;
+            const sisaCNY = sisaRP / kurs;
+            const percent = Math.min((totalRP / targetRP) * 100, 100);
+
+            // Update Text Utama
+            document.getElementById('display-sisa-rp').innerText = formatRP(sisaRP);
+            document.getElementById('display-sisa-cny').innerText = formatCNY(sisaCNY);
+            document.getElementById('total-spent-rp').innerText = formatRP(totalRP);
+            document.getElementById('total-spent-cny').innerText = formatCNY(totalCNY);
+            document.getElementById('percentage-text').innerText = percent.toFixed(1) + '%';
+
+            // Update Colors & Progress (Budget)
+            const bar = document.getElementById('progress-fill');
+            const warning = document.getElementById('warning-text');
+            const sisaRpEl = document.getElementById('display-sisa-rp');
+            const sisaCnyEl = document.getElementById('display-sisa-cny');
+            const cardRp = sisaRpEl.parentElement;
+            const cardCny = sisaCnyEl.parentElement;
+
+            bar.style.width = percent + '%';
+            
+            // Reset Classes
+            bar.className = 'progress-bar h-3 rounded-full';
+            cardRp.className = 'glass-panel p-4 text-center border-b-4';
+            cardCny.className = 'glass-panel p-4 text-center border-b-4';
+
+            if(sisaRP < 0) {
+                bar.classList.add('bg-red-600');
+                cardRp.classList.add('border-red-600');
+                cardCny.classList.add('border-red-600');
+                sisaRpEl.classList.replace('text-green-400', 'text-red-500');
+                sisaRpEl.classList.replace('text-yellow-400', 'text-red-500');
+                sisaCnyEl.classList.replace('text-blue-400', 'text-red-500');
+                sisaCnyEl.classList.replace('text-yellow-400', 'text-red-500');
+                warning.classList.remove('hidden');
+            } else if(sisaRP < (targetRP * 0.2)) {
+                bar.classList.add('bg-yellow-500');
+                cardRp.classList.add('border-yellow-500');
+                cardCny.classList.add('border-yellow-500');
+                sisaRpEl.classList.replace('text-green-400', 'text-yellow-400');
+                sisaCnyEl.classList.replace('text-blue-400', 'text-yellow-400');
+                warning.classList.add('hidden');
+            } else {
+                bar.classList.add('bg-green-500');
+                cardRp.classList.add('border-green-500');
+                cardCny.classList.add('border-green-500');
+                // Safe color reset
+                if(sisaRpEl.classList.contains('text-red-500') || sisaRpEl.classList.contains('text-yellow-400')) {
+                    sisaRpEl.classList.replace('text-red-500', 'text-green-400');
+                    sisaRpEl.classList.replace('text-yellow-400', 'text-green-400');
+                }
+                if(sisaCnyEl.classList.contains('text-red-500') || sisaCnyEl.classList.contains('text-yellow-400')) {
+                    sisaCnyEl.classList.replace('text-red-500', 'text-blue-400');
+                    sisaCnyEl.classList.replace('text-yellow-400', 'text-blue-400');
+                }
+                warning.classList.add('hidden');
+            }
+
+            // 🆕 UPDATE JATAH HARIAN (CNY/KUAI) - CARA SEDERHANA
+            const daysLeft = getDaysUntilPayday();
+            const dailyAllowanceCNY = daysLeft > 0 ? sisaCNY / daysLeft : 0;
+            const todaySpendCNY = getTodaySpendingCNY();
+            
+            // Sisa jatah hari ini = Jatah Harian - Pengeluaran Hari Ini
+            const dailyRemaining = dailyAllowanceCNY - todaySpendCNY;
+            
+            document.getElementById('daily-remaining').innerText = formatCNY(dailyRemaining);
+            document.getElementById('daily-allowance-text').innerText = formatCNY(dailyAllowanceCNY);
+            document.getElementById('today-spent-text').innerText = formatCNY(todaySpendCNY);
+            document.getElementById('days-countdown').innerText = daysLeft + ' hari';
+            
+            // Hitung persentase penggunaan jatah harian
+            let dailyPercent = 0;
+            if (dailyAllowanceCNY > 0) {
+                dailyPercent = Math.min((todaySpendCNY / dailyAllowanceCNY) * 100, 100);
+            }
+            
+            document.getElementById('daily-percent-text').innerText = dailyPercent.toFixed(1) + '%';
+            
+            // Update progress bar harian
+            const dailyBar = document.getElementById('daily-progress-bar');
+            dailyBar.style.width = dailyPercent + '%';
+            
+            // Reset dan set warna berdasarkan persentase
+            dailyBar.className = 'progress-bar h-3 rounded-full';
+            
+            if (dailyPercent >= 100) {
+                dailyBar.classList.add('bg-red-500');
+            } else if (dailyPercent >= 75) {
+                dailyBar.classList.add('bg-yellow-500');
+            } else if (dailyPercent >= 50) {
+                dailyBar.classList.add('bg-blue-400');
+            } else {
+                dailyBar.classList.add('bg-green-400');
+            }
+            
+            // Warning jika pengeluaran hari ini > jatah harian (dalam CNY)
+            const dailyWarning = document.getElementById('daily-warning');
+            const allowanceCard = document.querySelector('.allowance-badge');
+            
+            if (todaySpendCNY > dailyAllowanceCNY && daysLeft > 0) {
+                dailyWarning.classList.remove('hidden');
+                allowanceCard.classList.add('over-limit');
+            } else {
+                dailyWarning.classList.add('hidden');
+                allowanceCard.classList.remove('over-limit');
+            }
+        }
+
+        // Event Listeners
+        form.addEventListener('submit', addExpense);
+
+        // Initial Load
+        updateUI();
+
+        // Auto-refresh jatah harian tiap jam (karena hari berubah)
+        setInterval(updateUI, 60 * 60 * 1000); // Update tiap 1 jam
+
+    </script>
+</body>
+</html>
